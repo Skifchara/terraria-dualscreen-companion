@@ -24,8 +24,8 @@ import java.util.zip.ZipFile;
  * Nothing is bundled with the app and nothing leaves the device; the game's APK is only read.
  */
 final class SpriteExtractor {
-    /** Bumped when the decoding changes, so older results are redone (see atlas-version.txt). */
-    static final int VERSION = 2;
+    /** Bumped when the decoding or its source changes, so older results are redone (see atlas-version.txt). */
+    static final int VERSION = 3;
     static final String BUNDLE_ENTRY = "assets/bin/Data/data.unity3d";
     private static final String[] DATABASES = {"Item", "UI", "Misc", "Extra", "Buff", "Cursor", "MiniMap", "MapBG", "Moon", "Star",
         "Sun", "Gem", "Coin", "NPC"};

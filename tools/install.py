@@ -33,6 +33,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS = os.path.join(ROOT, "tools")
 COMPANION = "com.terraduo.companion"
 GAME = "com.and.games505.TerrariaPaid"
+TLPRO = "com.pixelcurves.terlauncher"
+BUNDLE = "assets/bin/Data/data.unity3d"
 WIN = os.name == "nt"
 CACHE = os.path.join(ROOT, "assets-cache")
 
@@ -163,7 +165,7 @@ def push_mod(adb, serial, mod):
     say("Mod pack copied to the device: Download/%s" % name, "Мод скопирован на устройство: Download/%s" % name)
 
 
-ATLAS_VERSION = 2   # keep in step with tools/extract_assets.py
+ATLAS_VERSION = 3   # keep in step with tools/extract_assets.py
 
 
 def atlas_present(adb, serial):
@@ -197,15 +199,25 @@ def python_with_tools(auto):
 def pull_game(adb, serial, given):
     if given:
         return given
-    out = run([adb, "-s", serial, "shell", "pm", "path", GAME]).stdout.splitlines()
-    if not out:
-        return None
     os.makedirs(CACHE, exist_ok=True)
     target = os.path.join(CACHE, "installed-base.apk")
     say("Copying Terraria's APK from the device (for decoding only; it is not modified) ...",
         "Копирую APK Terraria с устройства (только для чтения спрайтов, он не изменяется) ...")
-    run([adb, "-s", serial, "pull", out[0].split(":", 1)[1].strip(), target])
-    return target if os.path.isfile(target) else None
+    # TL Pro can carry its own copy of the game data and then runs that one, so its atlas layout is the one that counts
+    for package in (TLPRO, GAME):
+        listing = run([adb, "-s", serial, "shell", "pm", "path", package]).stdout
+        paths = [line.split(":", 1)[1].strip() for line in listing.splitlines() if line.startswith("package:")]
+        # the data split first, so the other APKs are usually not copied at all
+        for path in sorted(paths, key=lambda p: "terraria_assets" not in p):
+            if os.path.isfile(target):
+                os.remove(target)
+            run([adb, "-s", serial, "pull", path, target])
+            if not os.path.isfile(target):
+                continue
+            with zipfile.ZipFile(target) as z:
+                if BUNDLE in z.namelist():
+                    return target
+    return None
 
 
 def sprites(adb, serial, game_apk, auto):

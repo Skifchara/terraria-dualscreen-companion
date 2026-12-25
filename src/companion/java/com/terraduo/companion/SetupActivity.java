@@ -173,14 +173,21 @@ public final class SetupActivity extends Activity {
         }
     }
 
+    /**
+     * Where the game data may be, best source first. TL Pro can carry its own copy of the game's data and then runs that one; its
+     * atlas layout differs from the Google Play copy, and the sprite rectangles come from the running game. The first APK with a
+     * data bundle is used, so the Google Play copy only serves TL Pro versions without one.
+     */
     private List<File> gameApks() {
         List<File> apks = new ArrayList<>();
-        try {
-            ApplicationInfo ai = getPackageManager().getApplicationInfo(GAME, 0);
-            apks.add(new File(ai.sourceDir));
-            if (ai.splitSourceDirs != null) for (String split : ai.splitSourceDirs) apks.add(new File(split));
-        } catch (PackageManager.NameNotFoundException ignored) {
-            // not installed
+        for (String name : new String[]{TLPRO, GAME}) {
+            try {
+                ApplicationInfo ai = getPackageManager().getApplicationInfo(name, 0);
+                apks.add(new File(ai.sourceDir));
+                if (ai.splitSourceDirs != null) for (String split : ai.splitSourceDirs) apks.add(new File(split));
+            } catch (PackageManager.NameNotFoundException ignored) {
+                // not installed
+            }
         }
         return apks;
     }

@@ -29,22 +29,32 @@ ADB = os.environ.get("TERRADUO_ADB") or os.path.join(ROOT, "tools", "platform-to
 if not os.path.exists(ADB):
     ADB = "adb"   # fall back to adb from PATH
 GAME = "com.and.games505.TerrariaPaid"
+TLPRO = "com.pixelcurves.terlauncher"
+BUNDLE = "assets/bin/Data/data.unity3d"
 COMPANION = "com.terraduo.companion"
 FONTS = {"mouse": "Mouse_Text_%d", "stack": "Item_Stack_%d"}
-ATLAS_VERSION = 2   # bumped when the decoding changes; tools/install.py redoes the sprite step when the device has an older one
+ATLAS_VERSION = 3   # bumped when the decoding changes; tools/install.py redoes the sprite step when the device has an older one
 
 
 def pull_apk():
-    path = subprocess.check_output([ADB, "shell", "pm", "path", GAME], text=True).splitlines()[0].split(":", 1)[1].strip()
+    """The installed APK with the game data: TL Pro's own copy when it has one (that is what runs), else the Google Play one."""
     target = os.path.join(ROOT, "assets-cache", "installed-base.apk")
     os.makedirs(os.path.dirname(target), exist_ok=True)
-    subprocess.check_call([ADB, "pull", path, target])
-    return target
+    for package in (TLPRO, GAME):
+        listing = subprocess.run([ADB, "shell", "pm", "path", package], capture_output=True, text=True).stdout
+        paths = [line.split(":", 1)[1].strip() for line in listing.splitlines() if line.startswith("package:")]
+        # the data split first, so the other APKs are usually not copied at all
+        for path in sorted(paths, key=lambda p: "terraria_assets" not in p):
+            subprocess.check_call([ADB, "pull", path, target])
+            with zipfile.ZipFile(target) as z:
+                if BUNDLE in z.namelist():
+                    return target
+    sys.exit("No installed APK with the game data was found on the device")
 
 
 def load_bundle(apk):
     with zipfile.ZipFile(apk) as z:
-        data = z.read("assets/bin/Data/data.unity3d")
+        data = z.read(BUNDLE)
     return UnityPy.load(data)
 
 
