@@ -176,7 +176,28 @@ def atlas_present(adb, serial):
     if len([line for line in out.splitlines() if line.strip().endswith(".png")]) <= 50:
         return False
     version = run([adb, "-s", serial, "shell", "cat", base + "/atlas-version.txt"], env=env).stdout.strip()
-    return version.isdigit() and int(version) >= ATLAS_VERSION
+    if not (version.isdigit() and int(version) >= ATLAS_VERSION):
+        return False
+    # sprites decoded from other game data than the installed one are cut in the wrong places (TL Pro or the game was updated)
+    source = run([adb, "-s", serial, "shell", "cat", base + "/atlas-source.txt"], env=env).stdout.strip()
+    installed = installed_source(adb, serial)
+    return not installed or installed == source
+
+
+def installed_source(adb, serial):
+    """The id of the game data that runs on the device (see source_id in extract_assets.py), or "" when it cannot be read."""
+    env = dict(os.environ, MSYS_NO_PATHCONV="1")
+    for package in (TLPRO, GAME):
+        listing = run([adb, "-s", serial, "shell", "pm", "path", package]).stdout
+        for line in listing.splitlines():
+            if not line.startswith("package:"):
+                continue
+            table = run([adb, "-s", serial, "shell", "unzip", "-lv", line.split(":", 1)[1].strip(), BUNDLE], env=env).stdout
+            for row in table.splitlines():
+                parts = row.split()
+                if parts and parts[-1] == BUNDLE and len(parts) >= 8:
+                    return "%s-%s" % (parts[-2].lower(), parts[0])
+    return ""
 
 
 def python_with_tools(auto):

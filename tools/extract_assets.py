@@ -52,6 +52,13 @@ def pull_apk():
     sys.exit("No installed APK with the game data was found on the device")
 
 
+def source_id(apk):
+    """Which game data the pages come from; the app compares it with what is installed (SpriteExtractor.sourceId)."""
+    with zipfile.ZipFile(apk) as z:
+        info = z.getinfo(BUNDLE)
+    return "%08x-%d" % (info.CRC, info.file_size)
+
+
 def load_bundle(apk):
     with zipfile.ZipFile(apk) as z:
         data = z.read(BUNDLE)
@@ -187,6 +194,8 @@ if __name__ == "__main__":
     for db in args.dbs.split(","):
         print(db, extract_db(tex, db.strip()), "pages")
     extract_fonts(tex)
+    with open(os.path.join(OUT, "atlas-source.txt"), "w") as handle:
+        handle.write(source_id(apk))
     with open(os.path.join(OUT, "atlas-version.txt"), "w") as handle:
         handle.write(str(ATLAS_VERSION))
     print("done ->", OUT)

@@ -47,3 +47,8 @@ jobs:
           mkdir -p /tmp/unity
           S=src/companion/java/com/terraduo/companion
           javac --release 8 -d /tmp/unity $S/Lz4.java $S/UnityBundle.java $S/UnityAssets.java $S/Png.java $S/SpriteExtractor.java tests/java/com/terraduo/companion/ExtractCheck.java
+      - name: Colour arithmetic matches the game
+        run: |
+          mkdir -p /tmp/colors
+          javac --release 8 -d /tmp/colors src/companion/java/com/terraduo/companion/GameColors.java tests/java/com/terraduo/companion/ColorCheck.java
+          java -cp /tmp/colors com.terraduo.companion.ColorCheck

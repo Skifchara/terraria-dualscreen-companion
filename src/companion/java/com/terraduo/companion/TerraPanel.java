@@ -674,7 +674,7 @@ final class TerraPanel extends View {
         hits.clear();
         scene.setPlayer(playerX, playerY);
         scene.draw(canvas, w, h, now, sprites);
-        fill.setColor(0x38000814);
+        fill.setColor(0x14000814);   // barely there: enough for the text, without shifting the game's colours
         canvas.drawRect(0, 0, w, h, fill);
         animateValues();
         watchChanges();

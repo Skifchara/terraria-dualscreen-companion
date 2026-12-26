@@ -31,7 +31,12 @@ import java.util.concurrent.Executors;
 final class SpriteStore {
     private static final int BATCH = 24;
 
-    private final File cacheDir;
+    /** Counts re-decodings of the atlas; an open store that sees a new number drops everything it holds. */
+    private static volatile int generation;
+
+    private final File filesDir;
+    private volatile File cacheDir;
+    private int seenGeneration;
     private final File atlasDir;
     private final BitmapCache memory = new BitmapCache(110 * 1024 * 1024);
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -44,15 +49,60 @@ final class SpriteStore {
     private volatile int revision;
 
     SpriteStore(Context context) {
-        cacheDir = new File(context.getFilesDir(), "sprites12");
-        //noinspection ResultOfMethodCallIgnored
-        cacheDir.mkdirs();
+        filesDir = context.getFilesDir();
         File external = context.getExternalFilesDir(null);
         atlasDir = external == null ? null : new File(external, "atlas");
-        // crop caches of earlier versions are never read again: remove them (the folder name changes when the crop rules do)
-        final File[] stale = context.getFilesDir().listFiles(file -> file.isDirectory() && file.getName().startsWith("sprites")
+        seenGeneration = generation;
+        openCache();
+        io.execute(this::deleteStaleCaches);
+    }
+
+    /** The atlas pages were decoded again: every open store starts over. */
+    static void invalidate() { generation++; }
+
+    /** A one-line marker file of the atlas folder, or "" when it is missing. */
+    static String marker(File atlas, String name) {
+        File file = atlas == null ? null : new File(atlas, name);
+        if (file == null || !file.isFile()) return "";
+        try (java.io.InputStream in = new java.io.FileInputStream(file)) {
+            byte[] data = new byte[64];
+            int n = in.read(data);
+            return n <= 0 ? "" : new String(data, 0, n, "US-ASCII").trim();
+        } catch (IOException error) {
+            return "";
+        }
+    }
+
+    /** Crops are kept per crop rules (the number) and per game data they were cut from, so an old crop can never be mixed in. */
+    private void openCache() {
+        cacheDir = new File(filesDir, "sprites12_" + marker(atlasDir, "atlas-source.txt").replaceAll("[^0-9a-f-]", ""));
+        //noinspection ResultOfMethodCallIgnored
+        cacheDir.mkdirs();
+    }
+
+    private void deleteStaleCaches() {
+        File[] stale = filesDir.listFiles(file -> file.isDirectory() && file.getName().startsWith("sprites")
             && !file.getName().equals(cacheDir.getName()));
-        if (stale != null && stale.length > 0) io.execute(() -> { for (File folder : stale) deleteTree(folder); });
+        if (stale != null) for (File folder : stale) deleteTree(folder);
+    }
+
+    private synchronized void checkGeneration() {
+        if (seenGeneration == generation) return;
+        seenGeneration = generation;
+        // on the io thread, so that loads already queued cannot put an old picture back afterwards
+        io.execute(() -> {
+            for (BitmapRegionDecoder decoder : decoders.values()) decoder.recycle();
+            decoders.clear();
+            deleteTree(cacheDir);
+            openCache();
+            deleteStaleCaches();
+            synchronized (this) {
+                memory.clear();
+                missingBackgrounds.clear();
+                retryAt.clear();
+                revision++;
+            }
+        });
     }
 
     private static void deleteTree(File file) {
@@ -84,6 +134,7 @@ final class SpriteStore {
 
     /** @return the sprite, or null while it is being loaded (that starts automatically). */
     Bitmap get(String key) {
+        if (seenGeneration != generation) checkGeneration();
         Bitmap cached = memory.get(key);
         if (cached != null) return cached;
         synchronized (this) {
@@ -263,21 +314,10 @@ final class SpriteStore {
     /** The game draws such items (Gel...) from a grey sprite, tinted with the item's colour; do the same once. */
     private static Bitmap tinted(Bitmap source, JSONArray tint) {
         Bitmap out = source.copy(Bitmap.Config.ARGB_8888, true);
-        int tr = tint.optInt(0), tg = tint.optInt(1), tb = tint.optInt(2);
-        int opacity = 255 - Math.max(0, Math.min(200, tint.optInt(4)));
         int[] pixels = new int[out.getWidth() * out.getHeight()];
         out.getPixels(pixels, 0, out.getWidth(), 0, 0, out.getWidth(), out.getHeight());
         for (int index = 0; index < pixels.length; index++) {
-            int pixel = pixels[index];
-            int alpha = pixel >>> 24;
-            if (alpha == 0) continue;
-            float grey = (((pixel >> 16) & 255) + ((pixel >> 8) & 255) + (pixel & 255)) / 765f;
-            float light = 0.55f + 0.9f * grey;
-            int r = Math.min(255, (int) (tr * light + 40 * grey));
-            int g = Math.min(255, (int) (tg * light + 40 * grey));
-            int b = Math.min(255, (int) (tb * light + 40 * grey));
-            int a = Math.min(255, alpha * Math.max(160, opacity + 80) / 255);
-            pixels[index] = (a << 24) | (r << 16) | (g << 8) | b;
+            pixels[index] = GameColors.tint(pixels[index], tint.optInt(0), tint.optInt(1), tint.optInt(2), tint.optInt(3), tint.optInt(4));
         }
         out.setPixels(pixels, 0, out.getWidth(), 0, 0, out.getWidth(), out.getHeight());
         return out;

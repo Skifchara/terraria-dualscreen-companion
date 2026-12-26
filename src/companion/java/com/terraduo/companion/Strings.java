@@ -174,7 +174,7 @@ final class Strings {
         put("game_unreadable", "Installed, but its data could not be read", "Установлена, но данные игры не читаются", "Instalada, pero no se pueden leer sus datos", "Zainstalowana, ale nie można odczytać jej danych");
         put("sprites_none", "Not prepared yet", "Ещё не подготовлены", "Aún sin preparar", "Jeszcze nie przygotowane");
         put("sprites_ready", "Ready: %d pages", "Готово: %d страниц", "Listo: %d páginas", "Gotowe: %d stron");
-        put("sprites_old", "Made by an older version (some icons have wrong colours)", "Сделаны старой версией (у части значков неверные цвета)", "Hechos por una versión anterior (algunos iconos tienen colores incorrectos)", "Wykonane starszą wersją (część ikon ma złe kolory)");
+        put("sprites_old", "Need to be prepared again (the app or the game was updated)", "Нужно подготовить заново (обновилось приложение или игра)", "Hay que prepararlos de nuevo (se actualizó la app o el juego)", "Trzeba przygotować ponownie (zaktualizowano aplikację lub grę)");
         put("sprites_btn", "Prepare sprites", "Подготовить спрайты", "Preparar sprites", "Przygotuj sprite'y");
         put("sprites_redo", "Prepare again", "Подготовить заново", "Preparar de nuevo", "Przygotuj ponownie");
         put("sprites_note", "Decoded from your own copy of Terraria on this device; nothing leaves it. Takes about a minute.", "Расшифровываются из вашей копии Terraria на этом устройстве, ничего не отправляется. Около минуты.", "Se decodifican desde tu propia copia de Terraria en este dispositivo; nada sale de él. Tarda un minuto.", "Dekodowane z Twojej kopii Terrarii na tym urządzeniu, nic go nie opuszcza. Zajmuje około minuty.");

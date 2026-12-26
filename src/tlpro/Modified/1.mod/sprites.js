@@ -179,7 +179,7 @@ function tintOf(request) {
             const npc = ContentSamples.NpcsByNetId.get_Item(request.id);
             const c = npc.color;
             if (c.R || c.G || c.B) {
-                return [c.R, c.G, c.B, c.A, Math.min(70, npc.alpha)];
+                return [c.R, c.G, c.B, c.A, Math.min(200, npc.alpha)];
             }
         } catch (_) { /* no tint */ }
         return undefined;

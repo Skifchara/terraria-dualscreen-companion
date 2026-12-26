@@ -65,6 +65,10 @@ final class BiomeScene {
     private JSONObject backgroundIds;
     private float playerX, playerY, worldW = 4200, surfaceY = 400, timeOfDay, lightning, rainPower;
     private float shownLightning;
+    // what the game multiplies the sky texture and the scenery with right now (reported by the mod, else worked out from the clock)
+    private int skyColor = 0xffffffff;
+    private final float[] shownSky = new float[3];
+    private float shownHaze;
     private RadialGradient vignette, flash;
     private int vignetteW, vignetteH;
     private final Paint layerPaint = new Paint();
@@ -132,6 +136,7 @@ final class BiomeScene {
         worldW = Math.max(1000, (float) env.optDouble("worldW", worldW));
         surfaceY = (float) env.optDouble("surface", surfaceY);
         timeOfDay = (float) env.optDouble("time", 0) / (night ? 32400f : 54000f);
+        skyColor = colorOf(env.optJSONArray("skyColor"), GameColors.daylight(!night, timeOfDay));
         lightning = (float) env.optDouble("lightning", 0);
         rainPower = (float) env.optDouble("rainPower", 0);
         cave = !underworld && (z.contains("DirtLayerHeight") || z.contains("RockLayerHeight") || z.contains("Dungeon"));
@@ -143,7 +148,6 @@ final class BiomeScene {
             layerIds = variant != null && variant.length >= 5
                 ? new int[]{variant[4], variant[3], variant[2], variant[1], variant[0]} : DEFAULT_UNDERWORLD;
         }
-        if (sky && !night) layerIds = new int[]{0};
         // Tiled cave backgrounds for mods that do not report the game's current selection.
         if (cave) {
             boolean rock = z.contains("RockLayerHeight");
@@ -171,6 +175,21 @@ final class BiomeScene {
         }
     }
 
+    private static int colorOf(JSONArray rgb, int fallback) {
+        return rgb == null || rgb.length() < 3 ? fallback : GameColors.rgb(rgb.optInt(0), rgb.optInt(1), rgb.optInt(2));
+    }
+
+    private static void approach(float[] shown, int color, boolean jump) {
+        float k = jump ? 1f : 0.06f;
+        shown[0] += (r(color) - shown[0]) * k;
+        shown[1] += (g(color) - shown[1]) * k;
+        shown[2] += (b(color) - shown[2]) * k;
+    }
+
+    private static int packed(float[] rgb) {
+        return GameColors.rgb(Math.round(rgb[0]), Math.round(rgb[1]), Math.round(rgb[2]));
+    }
+
     private static int[] idsOf(JSONArray array) {
         if (array == null) return null;
         int[] out = new int[array.length()];
@@ -194,21 +213,36 @@ final class BiomeScene {
         }
         float[] goal = {r(target.top), g(target.top), b(target.top), r(target.bottom), g(target.bottom),
             b(target.bottom), 0, 0};
+        approach(shownSky, skyColor, first);
         if (first) {
             System.arraycopy(goal, 0, shown, 0, 6);
             first = false;
         }
         for (int index = 0; index < 6; index++) shown[index] += (goal[index] - shown[index]) * 0.06f;
         float time = now / 1000f;
-        // sky gradient in 16 bands
-        int bands = 16;
+        Bitmap skyTexture = surface || sky ? sprites.background(0, false) : null;
+        if (skyTexture != null) {
+            // The game stretches this texture over 1400 units, shows a screen's worth of it and slides it up to 200 units as you climb
+            // or descend; the hue of every biome, sunset, storm or blood moon is only the colour it is multiplied with.
+            float depth = Math.max(0f, Math.min(1f, playerY / Math.max(1f, surfaceY - 37.5f)));
+            float unit = skyTexture.getHeight() / 1400f;
+            int from = Math.round(depth * 200 * unit);
+            src.set(0, from, skyTexture.getWidth(), Math.min(skyTexture.getHeight(), from + Math.round(1080 * unit)));
+            dst.set(0, 0, w, h);
+            layerPaint.setAlpha(255);
+            layerPaint.setColorFilter(new LightingColorFilter(packed(shownSky), 0));
+            lowCanvas.drawBitmap(skyTexture, src, dst, layerPaint);
+            layerPaint.setColorFilter(null);
+        }
+        // without the texture (or underground, behind the walls): a gradient in 16 bands
+        int bands = skyTexture == null ? 16 : 0;
         for (int band = 0; band < bands; band++) {
             float t = band / (float) (bands - 1);
             paint.setColor(0xff000000 | ((int) lerp(shown[0], shown[3], t) << 16)
                 | ((int) lerp(shown[1], shown[4], t) << 8) | (int) lerp(shown[2], shown[5], t));
             lowCanvas.drawRect(0, band * h / bands, w, (band + 1) * h / bands + 1, paint);
         }
-        if (target.stars) stars(w, h, time);
+        if (target.stars || (night && surface)) stars(w, h, time);
         if (target == FOREST_DAY || target == SKY || target == BEACH || target == HALLOW || target == DESERT
             || target == SNOW) clouds(w, h, time);
         int[] layers = layerIds;
@@ -240,6 +274,14 @@ final class BiomeScene {
         }
         if (real) realLayers(canvas, width, height, time, sprites, layers, now, true);
         else layerFading = false;
+        // Rain lays a grey haze over the sky and the scenery. Measured in the game: half covered at a rain strength of 0.41, in this
+        // shade of the sky's own colour.
+        float haze = surface && raining && !target.snow ? Math.min(0.6f, rainPower * 1.22f) : 0f;
+        shownHaze += (haze - shownHaze) * 0.04f;
+        if (shownHaze > 0.01f) {
+            canvas.drawColor((Math.round(shownHaze * 255) << 24) | (GameColors.rgb(Math.round(shownSky[0] * 0.57f),
+                Math.round(shownSky[1] * 0.58f), Math.round(shownSky[2] * 0.63f)) & 0xffffff));
+        }
         edges(canvas, width, height, time);
     }
 
@@ -274,13 +316,6 @@ final class BiomeScene {
         return false;
     }
 
-    /** Daylight 0..1 from the game's clock: full sun at noon, dark at night, a warm ramp at dawn and dusk. */
-    private float daylight() {
-        float t = Math.max(0f, Math.min(1f, timeOfDay));
-        float arc = (float) Math.sin(Math.PI * t);
-        return night ? 0.34f + 0.12f * arc : Math.min(1f, 0.34f + 1.1f * arc);
-    }
-
     private int fadeAlpha(int id, long now, boolean fading) {
         if (!fading) return 255;
         Long first = seen.get(id);
@@ -296,13 +331,7 @@ final class BiomeScene {
     private void realLayers(Canvas canvas, int width, int height, float time, SpriteStore sprites, int[] layers, long now,
                             boolean fading) {
         if (fading) layerFading = false;
-        float light = daylight();
-        float t = Math.max(0f, Math.min(1f, timeOfDay));
-        float warm = night ? 0f : Math.max(0f, 1f - Math.min(t, 1f - t) / 0.12f);   // dawn / dusk
-        int red = (int) (255 * Math.min(1f, light * (1f + 0.25f * warm)));
-        int green = (int) (255 * Math.min(1f, light * (1f - 0.1f * warm)));
-        int blue = (int) (255 * Math.min(1f, light * (night ? 1.45f : 1f - 0.28f * warm)));
-        LightingColorFilter dayFilter = new LightingColorFilter(0xff000000 | (red << 16) | (green << 8) | blue, 0);
+        LightingColorFilter dayFilter = new LightingColorFilter(packed(shownSky), 0);
         layerPaint.setColorFilter(underworld ? null : dayFilter);
         float scale = height / 1080f * 1.15f;
         // clouds high in the sky, slow drift
@@ -318,7 +347,7 @@ final class BiomeScene {
                     dst.set(Math.round(x), Math.round(height * 0.02f), Math.round(x + cw),
                         Math.round(height * 0.02f + cloud.getHeight() * cs));
                     src.set(0, 0, cloud.getWidth(), cloud.getHeight());
-                    layerPaint.setAlpha(night ? 90 : 220);
+                    layerPaint.setAlpha(220);
                     canvas.drawBitmap(cloud, src, dst, layerPaint);
                 }
                 layerPaint.setAlpha(255);
@@ -336,12 +365,7 @@ final class BiomeScene {
                 layerPaint.setColorFilter(dayFilter);
                 continue;
             }
-            if (id == 0 && !underworld) {
-                src.set(0, 0, bitmap.getWidth(), bitmap.getHeight());
-                dst.set(0, 0, width, height);
-                canvas.drawBitmap(bitmap, src, dst, layerPaint);
-                continue;
-            }
+            if (id == 0 && !underworld) continue;   // the sky itself, already drawn behind everything
             int frame = ((int) (time * 4)) % 4;
             int sw = bitmap.getWidth();
             int sh = bitmap.getHeight();
@@ -408,7 +432,7 @@ final class BiomeScene {
             vignetteW = width;
             vignetteH = height;
             float radius = (float) Math.hypot(width, height) * 0.55f;
-            vignette = new RadialGradient(width / 2f, height / 2f, radius, new int[]{0x00000000, 0x00000000, 0x88000008},
+            vignette = new RadialGradient(width / 2f, height / 2f, radius, new int[]{0x00000000, 0x00000000, 0x44000008},
                 new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
             flash = new RadialGradient(width / 2f, height / 2f, radius, new int[]{0x00ffffff, 0x00ffffff, 0xffffffff},
                 new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
@@ -438,7 +462,7 @@ final class BiomeScene {
     }
 
     private void clouds(int w, int h, float time) {
-        paint.setColor(night ? 0x33ffffff : 0xccffffff);
+        paint.setColor(night ? 0x33ffffff : (0xcc000000 | (packed(shownSky) & 0xffffff)));
         for (int cloud = 0; cloud < 5; cloud++) {
             float speed = 1.5f + cloud * 0.6f;
             int cx = (int) (((cloud * 53 + time * speed) % (w + 40)) - 20);

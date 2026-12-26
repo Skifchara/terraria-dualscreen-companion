@@ -100,6 +100,7 @@ public final class SetupActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("terraduo", MODE_PRIVATE);
+        findGameData();
         String choice = prefs.getString("lang", "auto");
         Strings.setLanguage(Strings.Language.fromCulture(choice.equals("auto") ? Locale.getDefault().toLanguageTag() : choice));
         if (!getIntent().getBooleanExtra("force", false) && alreadySetUp()) {
@@ -136,17 +137,20 @@ public final class SetupActivity extends Activity {
     }
 
     private int atlasVersion() {
-        File dir = atlasDir();
-        if (dir == null) return 0;
-        File marker = new File(dir, "atlas-version.txt");
-        if (!marker.isFile()) return 0;
-        try (InputStream in = new java.io.FileInputStream(marker)) {
-            byte[] data = new byte[16];
-            int n = in.read(data);
-            return n <= 0 ? 0 : Integer.parseInt(new String(data, 0, n, "US-ASCII").trim());
-        } catch (Exception error) {
+        try {
+            return Integer.parseInt(SpriteStore.marker(atlasDir(), "atlas-version.txt"));
+        } catch (NumberFormatException error) {
             return 0;
         }
+    }
+
+    // opening the APKs is too slow for every refresh, and they only change while this screen is in the background
+    private File bundleApk;
+    private String installedSource = "";
+
+    private void findGameData() {
+        bundleApk = SpriteExtractor.findBundleApk(gameApks());
+        installedSource = SpriteExtractor.sourceId(bundleApk);
     }
 
     private int atlasPages() {
@@ -156,7 +160,8 @@ public final class SetupActivity extends Activity {
     }
 
     private boolean spritesReady() {
-        return atlasPages() > 50 && atlasVersion() >= SpriteExtractor.VERSION;
+        return atlasPages() > 50 && atlasVersion() >= SpriteExtractor.VERSION
+            && (installedSource.isEmpty() || installedSource.equals(SpriteStore.marker(atlasDir(), "atlas-source.txt")));
     }
 
     private boolean alreadySetUp() {
@@ -308,6 +313,7 @@ public final class SetupActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (terrariaStatus == null) return;
+        findGameData();
         startWatcher();
         refresh();
     }
@@ -340,7 +346,7 @@ public final class SetupActivity extends Activity {
         if (terrariaStatus == null) return;
         PackageInfo terraria = info(GAME);
         PackageInfo tlpro = info(TLPRO);
-        boolean unreadable = terraria != null && SpriteExtractor.findBundleApk(gameApks()) == null;
+        boolean unreadable = terraria != null && bundleApk == null;
         terrariaStatus.setText(terraria == null ? Strings.get("inst_not")
             : unreadable ? Strings.get("game_unreadable") : String.format(Strings.get("inst_ver"), terraria.versionName));
         terrariaStatus.setTextColor(terraria != null && !unreadable ? OK : WARN);
@@ -445,6 +451,7 @@ public final class SetupActivity extends Activity {
             } catch (Throwable error) {
                 Job.error = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
             } finally {
+                SpriteStore.invalidate();   // a companion that is already open must not keep the old pictures
                 Job.running = false;
             }
         }, "terraduo-sprites");

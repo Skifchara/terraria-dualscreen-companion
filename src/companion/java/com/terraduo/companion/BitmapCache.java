@@ -13,6 +13,11 @@ final class BitmapCache {
 
     BitmapCache(int bytes) { this.limit = bytes; }
 
+    synchronized void clear() {
+        map.clear();
+        size = 0;
+    }
+
     synchronized Bitmap get(String key) { return map.get(key); }
 
     synchronized void put(String key, Bitmap value) {

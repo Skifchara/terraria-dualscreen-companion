@@ -66,12 +66,29 @@ final class SpriteExtractor {
         return null;
     }
 
+    /**
+     * Which game data an APK carries (checksum and size of its data bundle). The decoded pages only fit the data they came from, so
+     * this is stored next to them (atlas-source.txt) and compared later: an update of TL Pro or the game can move every sprite.
+     */
+    static String sourceId(File apk) {
+        if (apk == null) return "";
+        try (ZipFile zip = new ZipFile(apk)) {
+            ZipEntry entry = zip.getEntry(BUNDLE_ENTRY);
+            return entry == null ? "" : String.format(java.util.Locale.ROOT, "%08x-%d", entry.getCrc(), entry.getSize());
+        } catch (IOException error) {
+            return "";
+        }
+    }
+
     /** Runs the whole extraction. {@code tmpDir} receives a temporary copy of the game's data bundle (about 70 MB). */
     static void run(List<File> apks, File outDir, File tmpDir, Listener listener) throws IOException {
         File apk = findBundleApk(apks);
         if (apk == null) throw new IOException("The game's data bundle was not found in the installed APK");
         //noinspection ResultOfMethodCallIgnored
         tmpDir.mkdirs();
+        // from here on the folder holds a mix of old and new pages: without the marker an interrupted run is not taken for a good one
+        //noinspection ResultOfMethodCallIgnored
+        new File(outDir, "atlas-version.txt").delete();
         File copy = new File(tmpDir, "data.unity3d");
         listener.progress(0, 1, "Reading the game data");
         try (ZipFile zip = new ZipFile(apk)) {
@@ -83,14 +100,14 @@ final class SpriteExtractor {
             }
         }
         try (UnityBundle bundle = new UnityBundle(copy)) {
-            new SpriteExtractor(bundle, outDir, listener).extract();
+            new SpriteExtractor(bundle, outDir, listener).extract(sourceId(apk));
         } finally {
             //noinspection ResultOfMethodCallIgnored
             copy.delete();
         }
     }
 
-    private void extract() throws IOException {
+    private void extract(String source) throws IOException {
         //noinspection ResultOfMethodCallIgnored
         outDir.mkdirs();
         listener.progress(0, 1, "Indexing textures");
@@ -127,6 +144,9 @@ final class SpriteExtractor {
         }
         extractFonts();
         if (atlas != null) extractBackgrounds(atlas, container);
+        try (OutputStream out = new FileOutputStream(new File(outDir, "atlas-source.txt"))) {
+            out.write(source.getBytes("US-ASCII"));
+        }
         File marker = new File(outDir, "atlas-version.txt");
         try (OutputStream out = new FileOutputStream(marker)) {
             out.write(Integer.toString(VERSION).getBytes("US-ASCII"));

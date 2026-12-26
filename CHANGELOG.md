@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.10 (pre-release)
+
+- **Fixed the garbled slots, buttons and bars on the bottom screen** (issue 9). TL Pro runs its own copy of the game data; since the
+  Google Play update of December 2026 the sprite sheets are laid out differently there, and the app cut its sprites from the wrong copy.
+  The sprites are now decoded from the data TL Pro really runs. Found and fixed by @bbrink68 (pull request 10).
+- The app remembers which game data the sprites came from. When an update of TL Pro or the game changes it, the setup screen opens and
+  asks to prepare the sprites again instead of showing broken pictures. *Prepare again* now also refreshes a companion that is already
+  open, and an interrupted preparation no longer counts as finished.
+- **Colours like in the game.** The sky is the game's own sky texture multiplied with the game's live sky colour, and the scenery is
+  lit the same way (with the grey haze of rain), so it follows the time of day, weather and biome of the top screen. The dark film
+  over the picture is much weaker. Compared with the game side by side in rain and storm; night, sunset, blood moon and other biomes
+  use the same live colour but have not been compared yet - reports are welcome.
+- Tinted items and creatures (gel, slimes ...) use the game's own colour formula.
+- The mod pack is version 12: import it again (*Send the mod to TL Pro*) and restart the game. With the older pack the colours are worked out from the
+  time of day only.
+
 ## 1.0.9 (pre-release)
 
 - **All-in-one installer, no PC needed.** The app opens a setup screen: it checks that Terraria and TL Pro are installed, decodes the game's

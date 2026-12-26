@@ -490,6 +490,8 @@ const zoneNames = ["ZoneSnow", "ZoneJungle", "ZoneCorrupt", "ZoneCrimson", "Zone
 const GameCulture = new NativeClass("Terraria.Localization", "GameCulture");
 let language = "";
 
+const rgbOf = (color) => [color.R, color.G, color.B];
+
 function environment(player) {
     const zones = [];
     for (const name of zoneNames) {
@@ -506,7 +508,10 @@ function environment(player) {
         surface: safe(() => Main.worldSurface, 0), rock: safe(() => Main.rockLayer, 0),
         rainPower: safe(() => Number(Main.maxRaining), 0), moon: safe(() => Main.moonPhase, 0),
         cave: safe(() => Main.caveBackground, 0), under: safe(() => Main.undergroundBackground, 0),
-        style: safe(() => Main.bgStyle, 0) };
+        style: safe(() => Main.bgStyle, 0),
+        // What the game multiplies its sky texture and the surface scenery with right now (time, biome, weather, events).
+        // Not ColorOfSurfaceBackgroundsModified: that one holds the fade of the layer drawn last and reads as black here.
+        skyColor: safe(() => rgbOf(Main.ColorOfTheSkies), undefined) };
 }
 
 function currentLanguage() {
